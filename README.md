@@ -90,7 +90,7 @@ RESET current_dialect;                      -- back to normal
 
 Don't confuse it with `dialect_compatibility_mode`, a separate setting for behaving like another engine, such as Spark.
 
-The setting is new in DuckDB 2.0, and there isn't much documentation yet:
+The setting is new in DuckDB 2.0:
 
 - [Configuration reference](https://duckdb.org/docs/2.0/configuration/overview), under the local options: one table row,
   listing it as a `VARCHAR` that defaults to `NULL`.
