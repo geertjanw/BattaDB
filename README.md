@@ -262,11 +262,38 @@ The full lists are in [`src/translations`](src/translations): keywords, function
 - **Word order** follows Arabic for joins (`اربط يسار`), `مفتاح أساسي`, `مفتاح أجنبي` and `الصف الحالي`.
 - **Error messages** point at the right spot, but are in English and name the English keyword (`WHERE` for `حيث`).
 - **Autocomplete** in the DuckDB shell suggests Arabic keywords.
-- **Colours:** the BattaDB shell colours Arabic keywords and numbers like English ones. A regular DuckDB shell with the
-  extension loaded does not, because it only knows the English keywords.
+- **Colours:** the BattaDB shell colours Arabic keywords, numbers and quoted text like English ones. The exact colours depend
+  on your terminal: keywords are blue on a dark background, for example. A regular DuckDB shell with the extension loaded
+  does not colour Arabic keywords, because it only knows the English ones.
 - **Some words are reserved,** such as `من`, `جدول`, `صحيح` and `كامل`. To use one as a name, put it in double quotes.
 - **Functions without an Arabic name** keep their English one, and so do options and settings (`format`, `threads`).
   Double quotes, as in `"عدد"(...)`, call a function by its literal name.
+
+## Arabic in the terminal
+
+Terminals differ in how well they show right-to-left text. That only affects what you see: the queries and the data are not
+changed by it.
+
+**The semicolon** is the last thing you type, after the final word. It then appears on the left in terminals that lay out the
+line from right to left, and on the right in terminals that treat the line as left-to-right. Both are fine, because DuckDB
+only looks at the order in which you typed.
+
+**Result tables** (the default `duckbox` mode) are lined up correctly by DuckDB, but a terminal that reorders right-to-left
+text can flip neighbouring Arabic columns, and not in the same way on every row. A value can then appear under the wrong
+heading. For example, a row of the table with the columns number, name, lake and weight can end up like this:
+
+| | Column 1 | Column 2 | Column 3 | Column 4 |
+|---|---|---|---|---|
+| **Heading** | وزن (weight) | البحيرة (lake) | اسم (name) | رقم (number) |
+| **Value** | 1 | 1.2 | الكبرى | بطوط |
+
+If you see this, switch to one value per line:
+
+```
+.mode line
+```
+
+`.mode duckbox` switches back.
 
 ## Changing a word
 
