@@ -1,0 +1,152 @@
+#
+# Builds the two binaries described in the README for every platform, tests them, and publishes them as a GitHub release.
+# Runs when a version tag is pushed (git tag v0.1.0 && git push origin v0.1.0), or by hand to only build and test.
+#
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+env:
+  DUCKDB_VERSION: v2.0.1
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # an old base image, so that the binaries also run on older Linux distributions
+          - platform: linux_amd64
+            runner: ubuntu-latest
+            container: quay.io/pypa/manylinux_2_28_x86_64
+          - platform: linux_arm64
+            runner: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+          - platform: osx_arm64
+            runner: macos-latest
+          - platform: windows_amd64
+            runner: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      DUCKDB_PLATFORM: ${{ matrix.platform }}
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Set up Python (container)
+        if: runner.os == 'Linux'
+        run: |
+          git config --global --add safe.directory '*'
+          /opt/python/cp312-cp312/bin/python -m venv /tmp/venv
+          echo /tmp/venv/bin >> "$GITHUB_PATH"
+
+      - name: Set up Python
+        if: runner.os != 'Linux'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install tools
+        run: python -m pip install ninja "duckdb==${DUCKDB_VERSION#v}"
+
+      - name: Build
+        if: runner.os != 'Windows'
+        run: make release GEN=ninja EXT_FLAGS=-DBUILD_UNITTESTS=0
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -G Ninja -S duckdb -B build/release -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DEXTENSION_STATIC_BUILD=1 -DBUILD_UNITTESTS=0 -DDUCKDB_EXPLICIT_PLATFORM=%DUCKDB_PLATFORM% "-DDUCKDB_EXTENSION_CONFIGS=%GITHUB_WORKSPACE:\=/%/extension_config.cmake" || exit /b 1
+          cmake --build build/release || exit /b 1
+
+      - name: Test the extension in a regular DuckDB
+        run: python test/test_battadb.py build/release/extension/battadb/battadb.duckdb_extension
+
+      - name: Test the shell
+        run: |
+          build/release/duckdb -version | tee version.txt
+          grep -F "$DUCKDB_VERSION" version.txt
+          build/release/duckdb -csv -f test/smoke.sql | tee output.txt
+          grep -x '42[[:space:]]*' output.txt
+
+      - name: Package
+        run: |
+          python - <<'EOF'
+          import os
+          import zipfile
+          from pathlib import Path
+
+          platform = os.environ["DUCKDB_PLATFORM"]
+          release = Path("build/release")
+          shell = "duckdb.exe" if platform.startswith("windows") else "duckdb"
+          files = {
+              "shell": {shell: release / shell},
+              "extension": {"battadb.duckdb_extension": release / "extension/battadb/battadb.duckdb_extension"},
+          }
+          Path("dist").mkdir()
+          for kind, contents in files.items():
+              with zipfile.ZipFile(f"dist/battadb-{kind}-{platform}.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+                  for name, path in contents.items():
+                      archive.write(path, name)
+                  archive.write("LICENSE", "LICENSE")
+                  archive.write("duckdb/LICENSE", "LICENSE-DuckDB")
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum *.zip > SHA256SUMS.txt
+          cat > ../notes.md <<EOF
+          Write DuckDB queries in Arabic. Built for DuckDB **$DUCKDB_VERSION**.
+
+          For each platform there are two downloads; you need only one of them:
+
+          - **battadb-shell**: a DuckDB shell with BattaDB built in. The easiest way to try it.
+          - **battadb-extension**: the extension, to load into your own DuckDB $DUCKDB_VERSION shell or Python.
+
+          | Platform | Name in the file |
+          |---|---|
+          | Linux, x64 | linux_amd64 |
+          | Linux, ARM | linux_arm64 |
+          | Mac, Apple silicon | osx_arm64 |
+          | Windows, x64 | windows_amd64 |
+
+          Then run \`SET current_dialect = 'arabic';\`. See the [README](https://github.com/$GH_REPO#readme) for how to use it.
+
+          The binaries are not signed. The Arabic vocabulary has not been reviewed by a native speaker yet.
+          EOF
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "BattaDB $GITHUB_REF_NAME" --notes-file ../notes.md *.zip SHA256SUMS.txt

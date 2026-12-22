@@ -6,5 +6,9 @@ duckdb_extension_load(battadb
     LOAD_TESTS
 )
 
-# Any extra extensions that should be built
-# e.g.: duckdb_extension_load(json)
+# Build it into the DuckDB shell as well, so that it does not need to be loaded there
+duckdb_extension_statically_link(battadb)
+
+# Like the regular shell, support autocomplete
+duckdb_extension_load(autocomplete)
+duckdb_extension_statically_link(autocomplete)

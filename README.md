@@ -13,7 +13,19 @@ Dutch. It targets DuckDB **v2.0.1**; an extension only loads in the DuckDB versi
 بحد ١٠;
 ```
 
-## 1. Build it
+## 1. Get it
+
+### Download
+
+Each [release](https://github.com/geertjanw/BattDB/releases/latest) has two downloads per platform (Linux x64 and ARM, Mac with Apple
+silicon, Windows x64). You need only one of them:
+
+- `battadb-shell-….zip`: a DuckDB shell with BattaDB already built in, the easiest way to try it
+- `battadb-extension-….zip`: the extension, to load into another DuckDB 2.0.1
+
+The files are not signed. If macOS refuses to open one, run `xattr -d com.apple.quarantine` on it after unzipping.
+
+### Or build it yourself
 
 You need git, Python 3, CMake and a C++ compiler. The first build compiles all of DuckDB, so it takes a while.
 
@@ -30,16 +42,16 @@ This produces:
 
 ## 2. Switch it on
 
-**In the shell you just built** (`./build/release/duckdb`):
+**In the BattaDB shell** (`./duckdb` from the download, or `./build/release/duckdb`):
 
 ```sql
 SET current_dialect = 'arabic';
 ```
 
-**In a regular DuckDB 2.0.1 shell**, started with `duckdb -unsigned` because you built the extension yourself:
+**In a regular DuckDB 2.0.1 shell**, started with `duckdb -unsigned` because the extension is not signed:
 
 ```sql
-LOAD 'build/release/extension/battadb/battadb.duckdb_extension';
+LOAD '/full/path/to/battadb.duckdb_extension';
 SET current_dialect = 'arabic';
 ```
 
