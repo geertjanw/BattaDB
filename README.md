@@ -59,6 +59,8 @@ current connection. `RESET current_dialect;` goes back to plain DuckDB.
 
 ## 3. Try it
 
+Create two tables, lakes and ducks:
+
 ```sql
 أنشئ جدول بحيرات (رقم عدد_صحيح مفتاح أساسي، اسم نص);
 أدخل في بحيرات القيم (١، 'الكبرى')، (٢، 'الصغرى');
@@ -68,25 +70,120 @@ current connection. `RESET current_dialect;` goes back to plain DuckDB.
   (١، 'بطوط'، ١٫٢، '2024-01-05'، ١)،
   (٢، 'زيزي'، ١٫٥، '2024-03-01'، ١)،
   (٣، 'دهب'، فارغ، '2025-07-09'، ٢);
+```
 
--- count and average per lake
+The results below are shown as tables, because mixed text directions can scramble the output of the shell.
+
+**Everything in a table**
+
+```sql
+اختر * من بط;
+```
+
+| رقم | اسم | وزن | ميلاد | بحيرة |
+|---|---|---|---|---|
+| 1 | بطوط | 1.20 | 2024-01-05 | 1 |
+| 2 | زيزي | 1.50 | 2024-03-01 | 1 |
+| 3 | دهب | NULL | 2025-07-09 | 2 |
+
+**Filter: ducks heavier than 1.3**
+
+```sql
+اختر اسم، وزن من بط حيث وزن > ١٫٣;
+```
+
+| اسم | وزن |
+|---|---|
+| زيزي | 1.50 |
+
+**Left join and grouping: count and average weight per lake**
+
+```sql
 اختر ب.اسم، عدد(*) باسم العدد، متوسط(ط.وزن) باسم المتوسط
 من بط ط اربط يسار بحيرات ب على ط.بحيرة = ب.رقم
 جمّع حسب ب.اسم
 رتّب حسب العدد تنازلي;
+```
 
--- CASE
-اختر اسم، في_حالة عندما وزن > ١٫٣ إذن 'ثقيل' وإلا 'خفيف' انتهى باسم فئة من بط;
+| اسم | العدد | المتوسط |
+|---|---|---|
+| الكبرى | 2 | 1.35 |
+| الصغرى | 1 | NULL |
 
--- window function
-اختر اسم، رقم_الصف() عبر (قسّم حسب بحيرة رتّب حسب ميلاد) باسم ترتيب من بط;
+**CASE: heavy, unknown or light**
 
--- CTE
-مع ثقال كالتالي (اختر * من بط حيث وزن > ١٫٣) اختر عدد(*) من ثقال;
+```sql
+اختر اسم، في_حالة عندما وزن > ١٫٣ إذن 'ثقيل'
+              عندما وزن هو فارغ إذن 'مجهول'
+              وإلا 'خفيف' انتهى باسم فئة
+من بط;
+```
 
+| اسم | فئة |
+|---|---|
+| بطوط | خفيف |
+| زيزي | ثقيل |
+| دهب | مجهول |
+
+**Window function: order of birth within each lake**
+
+```sql
+اختر اسم، بحيرة، رقم_الصف() عبر (قسّم حسب بحيرة رتّب حسب ميلاد) باسم ترتيب
+من بط
+رتّب حسب رقم;
+```
+
+| اسم | بحيرة | ترتيب |
+|---|---|---|
+| بطوط | 1 | 1 |
+| زيزي | 1 | 2 |
+| دهب | 2 | 1 |
+
+**CTE: count the heavy ducks**
+
+```sql
+مع ثقال كالتالي (اختر * من بط حيث وزن > ١٫٣) اختر عدد(*) باسم العدد من ثقال;
+```
+
+| العدد |
+|---|
+| 1 |
+
+**Arabic and English mixed**
+
+```sql
+اختر اسم، count(*) OVER () AS total من بط رتّب حسب رقم LIMIT 1;
+```
+
+| اسم | total |
+|---|---|
+| بطوط | 3 |
+
+**Update and delete**
+
+```sql
 حدّث بط اجعل وزن = ٢ حيث رقم = ٣;
 احذف من بط حيث رقم = ١;
+اختر اسم، وزن من بط رتّب حسب رقم;
 ```
+
+| اسم | وزن |
+|---|---|
+| زيزي | 1.50 |
+| دهب | 2.00 |
+
+**Mistakes** are reported as usual, here for an unfinished `حيث` and a column that does not exist:
+
+```
+اختر * من بط حيث;
+Parser Error: syntax error at or near ";"
+
+اختر لون من بط;
+Binder Error: Referenced column "لون" not found in FROM clause!
+Candidate bindings: "وزن", "ميلاد", "رقم"
+```
+
+Results come back with regular digits and `NULL`: BattaDB translates what you type, not what DuckDB prints.
 
 ## Vocabulary
 
