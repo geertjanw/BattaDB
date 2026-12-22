@@ -6,6 +6,7 @@ python test/test_battadb.py path/to/battadb.duckdb_extension
 
 import os
 import sys
+import tempfile
 
 import duckdb
 
@@ -200,12 +201,12 @@ PAIRS = [
     ('أنشئ جدول مزرعة.وز (س عدد_صحيح)', 'CREATE TABLE مزرعة.وز (س INTEGER)'),
     ('أسقط مخطط مزرعة تتابعي', 'DROP SCHEMA مزرعة CASCADE'),
     (
-        "انسخ (اختر * من بحيرات) إلى '/tmp/b.csv' (format csv، header صحيح)",
-        "COPY (SELECT * FROM بحيرات) TO '/tmp/b.csv' (format csv, header TRUE)",
+        "انسخ (اختر * من بحيرات) إلى 'lakes.csv' (format csv، header صحيح)",
+        "COPY (SELECT * FROM بحيرات) TO 'lakes.csv' (format csv, header TRUE)",
     ),
-    ("اختر * من اقرأ_csv('/tmp/b.csv')", "SELECT * FROM read_csv('/tmp/b.csv')"),
+    ("اختر * من اقرأ_csv('lakes.csv')", "SELECT * FROM read_csv('lakes.csv')"),
     ('أنشئ جدول ب٢ (رقم عدد_صحيح، اسم نص)', 'CREATE TABLE ب٢ (رقم INTEGER, اسم TEXT)'),
-    ("انسخ ب٢ من '/tmp/b.csv'", "COPY ب٢ FROM '/tmp/b.csv'"),
+    ("انسخ ب٢ من 'lakes.csv'", "COPY ب٢ FROM 'lakes.csv'"),
     ('اختر * من ب٢', 'SELECT * FROM ب٢'),
     ('أسقط جدول ابن', 'DROP TABLE ابن'),
     ('اختر \'؛ ،١\'، "اسم"، $$؟$$ /* تعليق ؛ */ \u200f من بحيرات', 'SELECT \'؛ ،١\', "اسم", $$؟$$ FROM بحيرات'),
@@ -227,6 +228,7 @@ arabic = duckdb.connect(config={"allow_unsigned_extensions": "true"})
 english = duckdb.connect()
 arabic.execute(f"LOAD '{os.path.abspath(sys.argv[1])}'")
 arabic.execute("SET current_dialect = 'arabic'")
+os.chdir(tempfile.mkdtemp())  # some statements write a file
 failures = 0
 for ar, en in PAIRS:
     expected = run(english, en)
