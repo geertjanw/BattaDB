@@ -1,3 +1,50 @@
+diff --git a/tools/shell/CMakeLists.txt b/tools/shell/CMakeLists.txt
+index 8575ffa5..c95b1f13 100644
+--- a/tools/shell/CMakeLists.txt
++++ b/tools/shell/CMakeLists.txt
+@@ -22,6 +22,7 @@ else()
+       shell_manual.cpp
+       shell_metadata_command.cpp
+       shell_prompt.cpp
++      right_to_left.cpp
+       shell_renderer.cpp
+       shell_highlight.cpp
+       shell_profiler_renderer.cpp
+diff --git a/tools/shell/include/right_to_left.hpp b/tools/shell/include/right_to_left.hpp
+new file mode 100644
+index 00000000..279a4b83
+--- /dev/null
++++ b/tools/shell/include/right_to_left.hpp
+@@ -0,0 +1,29 @@
++//===----------------------------------------------------------------------===//
++//                         DuckDB
++//
++// right_to_left.hpp
++//
++//
++//===----------------------------------------------------------------------===//
++
++#pragma once
++
++#include "duckdb/common/string.hpp"
++#include "duckdb/common/typedefs.hpp"
++
++namespace duckdb_shell {
++using duckdb::idx_t;
++using duckdb::string;
++
++//! Terminals lay out right-to-left text (Arabic, Hebrew) by themselves, but do not know where a query or a cell starts
++//! and ends. These functions add invisible direction marks to help them. Only use them for text that goes to a
++//! terminal.
++struct RightToLeft {
++	//! Keeps the cell of a result table separate from its neighbours, which otherwise can swap places
++	static string RenderCell(const string &text);
++	//! Lays out each line of a query that starts with right-to-left text as a whole, so that the semicolon at the end
++	//! is displayed at the end. The text can contain terminal codes.
++	static string RenderQuery(const string &text);
++};
++
++} // namespace duckdb_shell
 diff --git a/tools/shell/linenoise/highlighting.cpp b/tools/shell/linenoise/highlighting.cpp
 index ae76682b..e3238e25 100644
 --- a/tools/shell/linenoise/highlighting.cpp
@@ -54,6 +101,241 @@ index ae76682b..e3238e25 100644
  	vector<SimplifiedToken> result;
  	result.reserve(matcher_tokens.size());
  	for (auto &token : matcher_tokens) {
+diff --git a/tools/shell/linenoise/rendering.cpp b/tools/shell/linenoise/rendering.cpp
+index 41346f2b..3c21e4b1 100644
+--- a/tools/shell/linenoise/rendering.cpp
++++ b/tools/shell/linenoise/rendering.cpp
+@@ -1,3 +1,4 @@
++#include "right_to_left.hpp"
+ #include "linenoise.hpp"
+ #include "highlighting.hpp"
+ #include "history.hpp"
+@@ -146,7 +147,8 @@ void Linenoise::RefreshSingleLine() const {
+ 	append_buffer.Append("\r");
+ 	/* Write the prompt and the current buffer content */
+ 	append_buffer.Append(prompt);
+-	append_buffer.Append(render_buf, render_len);
++	auto rendered_text = duckdb_shell::RightToLeft::RenderQuery(string(render_buf, render_len));
++	append_buffer.Append(rendered_text.c_str(), rendered_text.size());
+ 	/* Erase to right */
+ 	append_buffer.Append("\x1b[0K");
+ 	/* Move cursor to original position. */
+@@ -929,7 +931,8 @@ void Linenoise::RefreshMultiLine() {
+ 	if (y_scroll == 0) {
+ 		append_buffer.Append(prompt);
+ 	}
+-	append_buffer.Append(render_buf, render_len);
++	auto rendered_text = duckdb_shell::RightToLeft::RenderQuery(string(render_buf, render_len));
++	append_buffer.Append(rendered_text.c_str(), rendered_text.size());
+ 
+ 	/* If we are at the very end of the screen with our prompt, we need to
+ 	 * emit a newline and move the prompt to the first column. */
+diff --git a/tools/shell/right_to_left.cpp b/tools/shell/right_to_left.cpp
+new file mode 100644
+index 00000000..792407b0
+--- /dev/null
++++ b/tools/shell/right_to_left.cpp
+@@ -0,0 +1,200 @@
++#include "right_to_left.hpp"
++
++#include "duckdb/common/string_util.hpp"
++
++#include <cstdlib>
++#include <cstring>
++
++namespace duckdb_shell {
++using duckdb::StringUtil;
++
++static constexpr const char *LEFT_TO_RIGHT_MARK = "\xE2\x80\x8E";
++static constexpr const char *RIGHT_TO_LEFT_MARK = "\xE2\x80\x8F";
++
++enum class CharacterType { SPACE, SYMBOL, DIGIT, LETTER, ARABIC_DIGIT, ARABIC_COMMA, RTL_LETTER };
++
++//! Returns the type of the character at the position, and its length in bytes
++static CharacterType GetCharacter(const string &text, idx_t pos, idx_t &length) {
++	auto c = static_cast<uint8_t>(text[pos]);
++	length = 1;
++	if (c < 0x80) {
++		if (StringUtil::CharacterIsSpace(text[pos])) {
++			return CharacterType::SPACE;
++		}
++		if (StringUtil::CharacterIsDigit(text[pos])) {
++			return CharacterType::DIGIT;
++		}
++		return StringUtil::CharacterIsAlpha(text[pos]) ? CharacterType::LETTER : CharacterType::SYMBOL;
++	}
++	while (pos + length < text.size() && (static_cast<uint8_t>(text[pos + length]) & 0xC0) == 0x80) {
++		length++;
++	}
++	if (length == 1) {
++		return CharacterType::SYMBOL;
++	}
++	auto next = static_cast<uint8_t>(text[pos + 1]);
++	if (c == 0xD9 && next >= 0xA0 && next <= 0xA9) {
++		return CharacterType::ARABIC_DIGIT;
++	}
++	if (c == 0xD8 && next == 0x8C) {
++		return CharacterType::ARABIC_COMMA;
++	}
++	// U+0590 - U+08FF, and the presentation forms U+FB1D - U+FEFC
++	if ((c == 0xD6 && next >= 0x90) || (c >= 0xD7 && c <= 0xDF) || (c == 0xE0 && next < 0xA4) ||
++	    (c == 0xEF && next >= 0xAC && next <= 0xBB)) {
++		return CharacterType::RTL_LETTER;
++	}
++	// U+00B7 and U+2000 - U+2BFF are symbols, among which the ones that the shell puts in front of continued lines
++	if ((c == 0xC2 && next == 0xB7) || (c == 0xE2 && next <= 0xAF)) {
++		return CharacterType::SYMBOL;
++	}
++	return CharacterType::LETTER;
++}
++
++//! Returns the length of the terminal code at the position, or 0
++static idx_t GetTerminalCodeLength(const string &text, idx_t pos) {
++	if (text[pos] != '\x1b' || pos + 1 >= text.size() || text[pos + 1] != '[') {
++		return 0;
++	}
++	idx_t end = pos + 2;
++	while (end < text.size() && !StringUtil::CharacterIsAlpha(text[end])) {
++		end++;
++	}
++	return duckdb::MinValue<idx_t>(end + 1, text.size()) - pos;
++}
++
++struct TextDirection {
++	explicit TextDirection(const string &text) {
++		bool found_letter = false;
++		idx_t length;
++		for (idx_t pos = 0; pos < text.size(); pos += length) {
++			length = GetTerminalCodeLength(text, pos);
++			if (length > 0) {
++				continue;
++			}
++			auto type = GetCharacter(text, pos, length);
++			if (type == CharacterType::RTL_LETTER || type == CharacterType::ARABIC_DIGIT ||
++			    type == CharacterType::ARABIC_COMMA) {
++				contains_rtl = true;
++			}
++			if (!found_letter && (type == CharacterType::RTL_LETTER || type == CharacterType::LETTER)) {
++				found_letter = true;
++				starts_with_ltr = type == CharacterType::LETTER;
++			}
++		}
++	}
++
++	bool contains_rtl = false;
++	bool starts_with_ltr = false;
++};
++
++//! Counts the combinations of lam and alef, which are always drawn as a single character
++static idx_t CountLamAlef(const string &text) {
++	idx_t count = 0;
++	bool after_lam = false;
++	for (idx_t pos = 0; pos + 1 < text.size(); pos++) {
++		auto c = static_cast<uint8_t>(text[pos]);
++		auto next = static_cast<uint8_t>(text[pos + 1]);
++		if (c == 0xD9 && next == 0x84) {
++			after_lam = true;
++			pos++;
++		} else if (c == 0xD8 && (next == 0xA2 || next == 0xA3 || next == 0xA5 || next == 0xA7)) {
++			count += after_lam ? 1 : 0;
++			after_lam = false;
++			pos++;
++		} else if (c == 0xD9 && next >= 0x8B && next <= 0x92) {
++			// a diacritic can be in between
++			pos++;
++		} else {
++			after_lam = false;
++		}
++	}
++	return count;
++}
++
++static bool IsAppleTerminal() {
++	auto program = std::getenv("TERM_PROGRAM");
++	return program && strcmp(program, "Apple_Terminal") == 0;
++}
++
++string RightToLeft::RenderCell(const string &text) {
++	TextDirection direction(text);
++	if (!direction.contains_rtl) {
++		return text;
++	}
++	string result;
++	if (direction.starts_with_ltr) {
++		result = LEFT_TO_RIGHT_MARK + text + LEFT_TO_RIGHT_MARK;
++	} else {
++		// also keeps punctuation at the start and end of the text on the correct side
++		result = RIGHT_TO_LEFT_MARK + text + RIGHT_TO_LEFT_MARK + LEFT_TO_RIGHT_MARK;
++	}
++	if (IsAppleTerminal()) {
++		// lam and alef take up one position there instead of two, which moves the rest of the line
++		result += string(CountLamAlef(text), ' ');
++	}
++	return result;
++}
++
++static string RenderQueryLine(const string &line) {
++	TextDirection direction(line);
++	if (!direction.contains_rtl || direction.starts_with_ltr) {
++		return line;
++	}
++	string result;
++	bool started = false;
++	bool after_ltr_letter = false;
++	//! Whether a digit at this point belongs to the same number, date or time as the one before
++	bool in_number = false;
++	auto previous = CharacterType::SPACE;
++	idx_t length;
++	for (idx_t pos = 0; pos < line.size(); pos += length) {
++		length = GetTerminalCodeLength(line, pos);
++		if (length > 0) {
++			result.append(line, pos, length);
++			continue;
++		}
++		auto type = GetCharacter(line, pos, length);
++		// leave the indentation, and the symbols in front of a continued line, where they are
++		const bool is_prefix = type == CharacterType::SPACE || (type == CharacterType::SYMBOL && length > 1);
++		if (!started && !is_prefix) {
++			result += RIGHT_TO_LEFT_MARK;
++			started = true;
++		} else if (type == CharacterType::DIGIT && !after_ltr_letter && !in_number) {
++			// without this, the parts of a date like 2024-01-31 are reversed after an Arabic letter
++			result += RIGHT_TO_LEFT_MARK;
++		} else if (type == CharacterType::ARABIC_DIGIT && previous == CharacterType::ARABIC_COMMA) {
++			// two numbers with a comma in between, not one number
++			result += RIGHT_TO_LEFT_MARK;
++		}
++		if (type == CharacterType::LETTER) {
++			after_ltr_letter = true;
++		} else if (type == CharacterType::RTL_LETTER) {
++			after_ltr_letter = false;
++		}
++		in_number = type == CharacterType::DIGIT ||
++		            (previous == CharacterType::DIGIT && length == 1 && strchr("-./:", line[pos]) != nullptr);
++		result.append(line, pos, length);
++		previous = type;
++	}
++	return result + RIGHT_TO_LEFT_MARK;
++}
++
++string RightToLeft::RenderQuery(const string &text) {
++	string result;
++	idx_t start = 0;
++	while (start < text.size()) {
++		auto end = text.find_first_of("\r\n", start);
++		if (end == string::npos) {
++			end = text.size();
++		}
++		result += RenderQueryLine(text.substr(start, end - start));
++		if (end < text.size()) {
++			result += text[end++];
++		}
++		start = end;
++	}
++	return result;
++}
++
++} // namespace duckdb_shell
 diff --git a/tools/shell/shell.cpp b/tools/shell/shell.cpp
 index 80e65459..922648f3 100644
 --- a/tools/shell/shell.cpp
@@ -97,52 +379,18 @@ index 80e65459..922648f3 100644
  			next_state = SQLParseState::SEMICOLON;
  			break;
 diff --git a/tools/shell/shell_renderer.cpp b/tools/shell/shell_renderer.cpp
-index 8a40251f..1d84c009 100644
+index 8a40251f..614565f8 100644
 --- a/tools/shell/shell_renderer.cpp
 +++ b/tools/shell/shell_renderer.cpp
-@@ -1806,10 +1806,50 @@ public:
- //===--------------------------------------------------------------------===//
- // DuckBox Renderer
- //===--------------------------------------------------------------------===//
-+//! Terminals that support right-to-left text can merge neighbouring Arabic or Hebrew cells into one run, which swaps
-+//! the columns of that row. Adds invisible marks around such a cell, so that it is laid out by itself.
-+static string IsolateRightToLeftText(const string &text) {
-+	bool contains_rtl = false;
-+	bool first_letter_is_rtl = false;
-+	bool found_letter = false;
-+	for (idx_t i = 0; i < text.size(); i++) {
-+		auto c = static_cast<uint8_t>(text[i]);
-+		if (c < 0x80) {
-+			found_letter = found_letter || StringUtil::CharacterIsAlpha(text[i]);
-+			continue;
-+		}
-+		if (c < 0xC0 || i + 1 >= text.size()) {
-+			// continuation byte
-+			continue;
-+		}
-+		auto next = static_cast<uint8_t>(text[i + 1]);
-+		// U+0590 - U+07FF, U+0800 - U+08FF, and the presentation forms U+FB1D - U+FEFC
-+		bool is_rtl = (c == 0xD6 && next >= 0x90) || (c >= 0xD7 && c <= 0xDF) || (c == 0xE0 && next < 0xA4) ||
-+		              (c == 0xEF && next >= 0xAC && next <= 0xBB);
-+		bool is_digit = c == 0xD9 && next >= 0xA0 && next <= 0xA9;
-+		contains_rtl = contains_rtl || is_rtl;
-+		if (!found_letter && !is_digit) {
-+			found_letter = true;
-+			first_letter_is_rtl = is_rtl;
-+		}
-+	}
-+	if (!contains_rtl) {
-+		return text;
-+	}
-+	static constexpr const char *LEFT_TO_RIGHT_MARK = "\xE2\x80\x8E";
-+	static constexpr const char *RIGHT_TO_LEFT_MARK = "\xE2\x80\x8F";
-+	if (first_letter_is_rtl) {
-+		// also keeps punctuation at the start and end of the text on the correct side
-+		return RIGHT_TO_LEFT_MARK + text + RIGHT_TO_LEFT_MARK + LEFT_TO_RIGHT_MARK;
-+	}
-+	return LEFT_TO_RIGHT_MARK + text + LEFT_TO_RIGHT_MARK;
-+}
-+
+@@ -3,6 +3,7 @@
+ #include "shell_state.hpp"
+ #include "duckdb/common/box_renderer.hpp"
+ #include "shell_highlight.hpp"
++#include "right_to_left.hpp"
+ #include "duckdb/logging/log_sink.hpp"
+ #include "duckdb/common/types/timestamp.hpp"
+ #include "duckdb/common/types/hash.hpp"
+@@ -1809,7 +1810,8 @@ public:
  class DuckBoxRenderer : public duckdb::BaseResultRenderer {
  public:
  	DuckBoxRenderer(PrintStream &out, ShellState &state, bool highlight)
@@ -152,7 +400,7 @@ index 8a40251f..1d84c009 100644
  	}
  
  	void RenderLayout(const string &text) override {
-@@ -1846,7 +1886,10 @@ public:
+@@ -1846,7 +1848,10 @@ public:
  		PrintText(text, HighlightElementType::FOOTER);
  	}
  
@@ -160,11 +408,11 @@ index 8a40251f..1d84c009 100644
 +	void PrintText(const string &input, HighlightElementType element_type) {
 +		const bool is_layout =
 +		    element_type == HighlightElementType::LAYOUT || element_type == HighlightElementType::FOOTER;
-+		auto text = to_console && !is_layout ? IsolateRightToLeftText(input) : input;
++		auto text = to_console && !is_layout ? RightToLeft::RenderCell(input) : input;
  		if (highlight) {
  			shell_highlight.PrintText(text, output, element_type);
  		} else {
-@@ -1859,6 +1902,7 @@ private:
+@@ -1859,6 +1864,7 @@ private:
  	ShellHighlight shell_highlight;
  	PrintOutput output;
  	bool highlight = true;

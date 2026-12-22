@@ -13,24 +13,36 @@ duckdb_extension_statically_link(battadb)
 duckdb_extension_load(autocomplete)
 duckdb_extension_statically_link(autocomplete)
 
-# Let the shell colour the keywords of the active dialect, and end a statement on the Arabic semicolon as well
+# Adapt the shell to right-to-left text, and let it colour the keywords of the active dialect. The patch is applied to the
+# duckdb folder. A copy is kept there, so that a newer version of the patch can replace it.
 set(BATTADB_PATCH "${CMAKE_CURRENT_LIST_DIR}/patches/shell.patch")
+set(BATTADB_APPLIED_PATCH "${CMAKE_CURRENT_LIST_DIR}/patches/.applied.patch")
 find_package(Git QUIET)
-if(GIT_FOUND)
+function(battadb_git_apply RESULT)
     execute_process(
-        COMMAND ${GIT_EXECUTABLE} apply --reverse --check --ignore-whitespace "${BATTADB_PATCH}"
+        COMMAND ${GIT_EXECUTABLE} apply --ignore-whitespace ${ARGN}
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        RESULT_VARIABLE BATTADB_PATCH_MISSING
+        RESULT_VARIABLE STATUS
         OUTPUT_QUIET ERROR_QUIET
     )
-    if(BATTADB_PATCH_MISSING)
-        execute_process(
-            COMMAND ${GIT_EXECUTABLE} apply --ignore-whitespace "${BATTADB_PATCH}"
-            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-            RESULT_VARIABLE BATTADB_PATCH_FAILED
-        )
-        if(BATTADB_PATCH_FAILED)
-            message(WARNING "Could not apply ${BATTADB_PATCH}: the shell will not support Arabic colours and semicolons")
+    if(STATUS EQUAL 0)
+        set(${RESULT} TRUE PARENT_SCOPE)
+    else()
+        set(${RESULT} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+if(GIT_FOUND)
+    battadb_git_apply(BATTADB_PATCH_PRESENT --reverse --check "${BATTADB_PATCH}")
+    if(NOT BATTADB_PATCH_PRESENT)
+        if(EXISTS "${BATTADB_APPLIED_PATCH}")
+            battadb_git_apply(BATTADB_OLD_PATCH_REMOVED --reverse "${BATTADB_APPLIED_PATCH}")
         endif()
+        battadb_git_apply(BATTADB_PATCH_PRESENT "${BATTADB_PATCH}")
+    endif()
+    if(BATTADB_PATCH_PRESENT)
+        configure_file("${BATTADB_PATCH}" "${BATTADB_APPLIED_PATCH}" COPYONLY)
+    else()
+        message(WARNING "Could not apply ${BATTADB_PATCH}, so the shell will lack its support for Arabic. "
+                        "To start afresh, run: git -C duckdb checkout . && git -C duckdb clean -fd tools/shell")
     endif()
 endif()

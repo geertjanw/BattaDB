@@ -274,15 +274,18 @@ The full lists are in [`src/translations`](src/translations): keywords, function
 Terminals differ in how well they show right-to-left text. That only affects what you see: the queries and the data are not
 changed by it.
 
-**The semicolon:** end a query with the Arabic `؛` in the BattaDB shell. It appears on the left, at the end of the Arabic text,
-and you don't have to switch keyboards for it. The regular `;` works too, but many terminals show it on the right, because
-they treat the line as left-to-right.
+The BattaDB shell helps terminals with this by adding invisible direction marks around Arabic text. They are only added on
+the screen, not to your queries or to results that go to a file or pipe.
 
-**Result tables** (the default `duckbox` mode): terminals that reorder right-to-left text can swap neighbouring Arabic
-columns, and not in the same way on every row, so that a value appears under the wrong heading. The BattaDB shell prevents
-this with invisible direction marks around Arabic text. They are only added on the screen, not in files or pipes.
+**Queries** that start with an Arabic word are laid out from right to left as a whole, with the semicolon on the left. You
+can end them with `؛` or `;`. A line that starts with an English word, or has one in the middle, is only partly laid out from
+right to left.
 
-In a regular DuckDB shell, a row of the table with the columns number, name, lake and weight can end up like this:
+**Result tables** (the default `duckbox` mode) keep their columns in place. Without the marks, terminals that reorder
+right-to-left text can swap neighbouring Arabic columns, and not in the same way on every row, so that a value appears under
+the wrong heading.
+
+In a regular DuckDB shell, a row of a table with the columns number, name, lake and weight can end up like this:
 
 | | Column 1 | Column 2 | Column 3 | Column 4 |
 |---|---|---|---|---|
@@ -324,8 +327,8 @@ top of DuckDB's own parser; there is no copy of the parser in this repository.
   word order. DuckDB's grammar does the rest. When a word turns out to be a name, such as a column called `اسم`, it gets
   its original spelling back.
 - `src/arabic_words.cpp` is generated from the translations.
-- `patches/shell.patch` lets DuckDB's shell colour the words of the active dialect, end a statement on `؛`, and keep Arabic
-  columns in place. It is applied to the `duckdb` folder automatically when building.
+- `patches/shell.patch` lets DuckDB's shell colour the words of the active dialect, end a statement on `؛`, and lay out
+  Arabic text correctly. It is applied to the `duckdb` folder automatically when building.
 
 ## License
 

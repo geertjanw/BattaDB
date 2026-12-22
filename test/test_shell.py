@@ -100,7 +100,7 @@ for dialect, words in TESTS:
     expected = []
     for text, colour in words:
         expected += [(char, colour) for char in text] + [(" ", None)]
-    actual = [(char, None if char == " " else colour) for char, colour in line]
+    actual = [(char, None if char == " " else colour) for char, colour in line if char != "\u200f"]
     if actual != expected[:-1]:
         failures += 1
         print(f"FAIL {' '.join(text for text, _ in words)}\n  expected {expected[:-1]}\n  actual   {actual}")
@@ -133,6 +133,32 @@ for left, right in (("اسم", "بحيرة"), ("بطوط", "الكبرى")):
         print(f"FAIL no separation between {left} and {right}")
 os.close(shell.fd)
 
-total = len(TESTS) + len(SEMICOLON_TESTS) + 2
+# lines that start with Arabic are laid out from right to left as a whole, including the semicolon and dates
+RLM = "\u200f"
+LAYOUT_TESTS = [
+    ("اختر * من بط;", f"{RLM}اختر * من بط;{RLM}"),
+    ("اختر '2024-01-05'، 1.5;", f"{RLM}اختر '{RLM}2024-01-05'، {RLM}1.5;{RLM}"),
+    ("اختر (٥،٢);", f"{RLM}اختر (٥،{RLM}٢);{RLM}"),
+    ("SELECT 'بط';", "SELECT 'بط';"),
+]
+for query, expected in LAYOUT_TESTS:
+    shell = Shell(os.path.abspath(sys.argv[1]))
+    actual = "".join(char for char, _ in coloured_line(shell.type(query)))
+    if actual != expected:
+        failures += 1
+        print(f"FAIL {query}: {actual!r}")
+    os.close(shell.fd)
+
+# Apple's terminal draws lam and alef as one character that is one position wide, which needs an extra space
+for program, spaces in (("Apple_Terminal", 2), ("other", 1)):
+    os.environ["TERM_PROGRAM"] = program
+    shell = Shell(os.path.abspath(sys.argv[1]))
+    output = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", shell.type("SELECT 1 AS ميلاد;\r"))
+    if not re.search(f"ميلاد{RLM}\u200e{' ' * spaces}│", output):
+        failures += 1
+        print(f"FAIL width of lam and alef in {program}")
+    os.close(shell.fd)
+
+total = len(TESTS) + len(SEMICOLON_TESTS) + len(LAYOUT_TESTS) + 4
 print(f"{total - failures} of {total} passed")
 sys.exit(failures > 0)
