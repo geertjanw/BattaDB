@@ -17,7 +17,7 @@ Dutch. It targets DuckDB **v2.0.1**; an extension only loads in the DuckDB versi
 
 ### Download
 
-Each [release](https://github.com/geertjanw/BattDB/releases/latest) has two downloads per platform (Linux x64 and ARM, Mac with Apple
+Each [release](https://github.com/geertjanw/BattaDB/releases) has two downloads per platform (Linux x64 and ARM, Mac with Apple
 silicon, Windows x64). You need only one of them:
 
 - `battadb-shell-….zip`: a DuckDB shell with BattaDB already built in, the easiest way to try it
@@ -30,8 +30,8 @@ The files are not signed. If macOS refuses to open one, run `xattr -d com.apple.
 You need git, Python 3, CMake and a C++ compiler. The first build compiles all of DuckDB, so it takes a while.
 
 ```sh
-git clone --recurse-submodules https://github.com/geertjanw/BattDB
-cd BattDB
+git clone --recurse-submodules https://github.com/geertjanw/BattaDB
+cd BattaDB
 make
 ```
 
