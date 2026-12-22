@@ -1,0 +1,56 @@
+diff --git a/tools/shell/linenoise/highlighting.cpp b/tools/shell/linenoise/highlighting.cpp
+index ae76682b..e3238e25 100644
+--- a/tools/shell/linenoise/highlighting.cpp
++++ b/tools/shell/linenoise/highlighting.cpp
+@@ -7,7 +7,11 @@
+ #include "duckdb/parser/peg/compiled_grammar.hpp"
+ #include "duckdb/common/string.hpp"
+ #include "shell_highlight.hpp"
++#include "shell_state.hpp"
+ #include "duckdb/parser/peg/tokenizer/highlight_tokenizer.hpp"
++#include "duckdb/main/connection.hpp"
++
++#include <algorithm>
+ 
+ namespace duckdb {
+ 
+@@ -40,14 +44,36 @@ static tokenType convertToken(TokenType token_type) {
+ 	}
+ }
+ 
++//! The grammar of the active connection, which depends on the dialect it uses - or nullptr if there is no connection
++static shared_ptr<CompiledGrammar> GetActiveGrammar() {
++	auto &state = duckdb_shell::ShellState::Get();
++	if (!state.conn) {
++		return nullptr;
++	}
++	try {
++		return CompiledGrammar::Get(*state.conn->context);
++	} catch (std::exception &) {
++		// never let highlighting get in the way of typing
++		return nullptr;
++	}
++}
++
+ static vector<highlightToken> GetParseTokens(char *buf, size_t len) {
+ 	string sql(buf, len);
+ 	vector<highlightToken> tokens;
+ 	HighlightTokenizerBehavior behavior(sql);
+-	auto &keyword_helper = DuckDBKeywordHelper::Instance();
+-	Tokenizer tokenizer(keyword_helper);
+-	tokenizer.TokenizeInput(behavior);
++	auto grammar = GetActiveGrammar();
++	auto &keyword_helper = grammar ? grammar->GetKeywordHelper() : DuckDBKeywordHelper::Instance();
++	if (grammar) {
++		grammar->GetTokenizer().TokenizeInput(behavior);
++	} else {
++		Tokenizer tokenizer(keyword_helper);
++		tokenizer.TokenizeInput(behavior);
++	}
+ 	auto &matcher_tokens = behavior.tokens;
++	// a dialect can hand its tokens to the grammar in another order than they were typed in
++	std::stable_sort(matcher_tokens.begin(), matcher_tokens.end(),
++	                 [](const MatcherToken &a, const MatcherToken &b) { return a.offset < b.offset; });
+ 	vector<SimplifiedToken> result;
+ 	result.reserve(matcher_tokens.size());
+ 	for (auto &token : matcher_tokens) {

@@ -82,6 +82,10 @@ jobs:
           build/release/duckdb -csv -f test/smoke.sql | tee output.txt
           grep -x '42[[:space:]]*' output.txt
 
+      - name: Test the colours in the shell
+        if: runner.os != 'Windows'  # the test needs a Unix terminal
+        run: python test/test_highlighting.py build/release/duckdb
+
       - name: Package
         run: |
           python - <<'EOF'

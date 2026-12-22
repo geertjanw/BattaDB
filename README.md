@@ -262,6 +262,8 @@ The full lists are in [`src/translations`](src/translations): keywords, function
 - **Word order** follows Arabic for joins (`اربط يسار`), `مفتاح أساسي`, `مفتاح أجنبي` and `الصف الحالي`.
 - **Error messages** point at the right spot, but are in English and name the English keyword (`WHERE` for `حيث`).
 - **Autocomplete** in the DuckDB shell suggests Arabic keywords.
+- **Colours:** the BattaDB shell colours Arabic keywords and numbers like English ones. A regular DuckDB shell with the
+  extension loaded does not, because it only knows the English keywords.
 - **Some words are reserved,** such as `من`, `جدول`, `صحيح` and `كامل`. To use one as a name, put it in double quotes.
 - **Functions without an Arabic name** keep their English one, and so do options and settings (`format`, `threads`).
   Double quotes, as in `"عدد"(...)`, call a function by its literal name.
@@ -285,6 +287,7 @@ A larger suite runs Arabic statements next to their English equivalents and comp
 ```sh
 pip install duckdb==2.0.1
 python3 test/test_battadb.py build/release/extension/battadb/battadb.duckdb_extension
+python3 test/test_highlighting.py build/release/duckdb  # the colours in the shell, not on Windows
 ```
 
 ## How it works
@@ -297,6 +300,8 @@ top of DuckDB's own parser; there is no copy of the parser in this repository.
   word order. DuckDB's grammar does the rest. When a word turns out to be a name, such as a column called `اسم`, it gets
   its original spelling back.
 - `src/arabic_words.cpp` is generated from the translations.
+- `patches/shell-highlighting.patch` lets DuckDB's shell colour the words of the active dialect. It is applied to the `duckdb`
+  folder automatically when building.
 
 ## License
 
