@@ -1,4 +1,4 @@
-"""Types queries into the BattaDB shell, and checks the colours and the Arabic semicolon. Needs a Unix-like system.
+"""Types queries into the BattaDB shell, and checks the colours, the semicolon and the result table. Needs a Unix-like system.
 
 python test/test_shell.py path/to/duckdb
 """
@@ -124,6 +124,15 @@ for lines, ends in SEMICOLON_TESTS:
         print(f"FAIL {lines}")
     os.close(shell.fd)
 
-total = len(TESTS) + len(SEMICOLON_TESTS)
+# Arabic cells next to each other are separated by a left-to-right mark, so that terminals do not swap the columns
+shell = Shell(os.path.abspath(sys.argv[1]))
+output = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", shell.type("SELECT 'بطوط' AS اسم, 'الكبرى' AS بحيرة;\r"))
+for left, right in (("اسم", "بحيرة"), ("بطوط", "الكبرى")):
+    if not re.search(f"{left}\u200f\u200e +│ +\u200f{right}", output):
+        failures += 1
+        print(f"FAIL no separation between {left} and {right}")
+os.close(shell.fd)
+
+total = len(TESTS) + len(SEMICOLON_TESTS) + 2
 print(f"{total - failures} of {total} passed")
 sys.exit(failures > 0)

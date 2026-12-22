@@ -278,22 +278,19 @@ changed by it.
 and you don't have to switch keyboards for it. The regular `;` works too, but many terminals show it on the right, because
 they treat the line as left-to-right.
 
-**Result tables** (the default `duckbox` mode) are lined up correctly by DuckDB, but a terminal that reorders right-to-left
-text can flip neighbouring Arabic columns, and not in the same way on every row. A value can then appear under the wrong
-heading. For example, a row of the table with the columns number, name, lake and weight can end up like this:
+**Result tables** (the default `duckbox` mode): terminals that reorder right-to-left text can swap neighbouring Arabic
+columns, and not in the same way on every row, so that a value appears under the wrong heading. The BattaDB shell prevents
+this with invisible direction marks around Arabic text. They are only added on the screen, not in files or pipes.
+
+In a regular DuckDB shell, a row of the table with the columns number, name, lake and weight can end up like this:
 
 | | Column 1 | Column 2 | Column 3 | Column 4 |
 |---|---|---|---|---|
 | **Heading** | وزن (weight) | البحيرة (lake) | اسم (name) | رقم (number) |
 | **Value** | 1 | 1.2 | الكبرى | بطوط |
 
-If you see this, switch to one value per line:
-
-```
-.mode line
-```
-
-`.mode duckbox` switches back.
+If you see this, there or in one of the other table modes, switch to one value per line with `.mode line`. `.mode duckbox`
+switches back.
 
 ## Changing a word
 
@@ -327,8 +324,8 @@ top of DuckDB's own parser; there is no copy of the parser in this repository.
   word order. DuckDB's grammar does the rest. When a word turns out to be a name, such as a column called `اسم`, it gets
   its original spelling back.
 - `src/arabic_words.cpp` is generated from the translations.
-- `patches/shell.patch` lets DuckDB's shell colour the words of the active dialect, and end a statement on `؛`. It is applied
-  to the `duckdb` folder automatically when building.
+- `patches/shell.patch` lets DuckDB's shell colour the words of the active dialect, end a statement on `؛`, and keep Arabic
+  columns in place. It is applied to the `duckdb` folder automatically when building.
 
 ## License
 
