@@ -1,0 +1,49 @@
+# name: test/sql/battadb.test
+# description: test the Arabic dialect (the larger suite is test/test_battadb.py)
+# group: [sql]
+
+require battadb
+
+statement error
+اختر ١;
+----
+Parser Error
+
+statement ok
+SET current_dialect = 'arabic';
+
+statement ok
+أنشئ جدول بط (رقم عدد_صحيح مفتاح أساسي، اسم نص);
+
+statement ok
+أدخل في بط القيم (١، 'بطوط')، (٢، 'زيزي');
+
+query IT
+اختر رقم، اسم من بط حيث رقم > ١;
+----
+2	زيزي
+
+# spelling variants, and English and Arabic together
+query I
+اِخْتَر count(*) FROM بط;
+----
+2
+
+# a keyword used as a name keeps its spelling
+query T
+اختر column_name من (اوصف بط) حيث column_name = 'اسم';
+----
+اسم
+
+statement error
+اختر * من حيث;
+----
+Parser Error
+
+statement ok
+RESET current_dialect;
+
+statement error
+اختر ١;
+----
+Parser Error

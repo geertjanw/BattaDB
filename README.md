@@ -1,0 +1,162 @@
+# BattaDB 🦆
+
+Write DuckDB queries in Arabic. *Batta* (بطة) is Arabic for duck.
+
+BattaDB is a DuckDB extension, based on [EendDB](https://github.com/Dtenwolde/eenddb) by Dtenwolde, which does the same in
+Dutch. It targets DuckDB **v2.0.1**; an extension only loads in the DuckDB version it was built for.
+
+```sql
+اختر اسم، وزن
+من بط
+حيث وزن > ١٫٣ و اسم هو ليس فارغ
+رتّب حسب وزن تنازلي
+بحد ١٠;
+```
+
+## 1. Build it
+
+You need git, Python 3, CMake and a C++ compiler. The first build compiles all of DuckDB, so it takes a while.
+
+```sh
+git clone --recurse-submodules https://github.com/geertjanw/BattDB
+cd BattDB
+make
+```
+
+This produces:
+
+- `build/release/duckdb`: a DuckDB shell with BattaDB already built in
+- `build/release/extension/battadb/battadb.duckdb_extension`: the extension, to load into another DuckDB 2.0.1
+
+## 2. Switch it on
+
+**In the shell you just built** (`./build/release/duckdb`):
+
+```sql
+SET current_dialect = 'arabic';
+```
+
+**In a regular DuckDB 2.0.1 shell**, started with `duckdb -unsigned` because you built the extension yourself:
+
+```sql
+LOAD 'build/release/extension/battadb/battadb.duckdb_extension';
+SET current_dialect = 'arabic';
+```
+
+**In Python** (`pip install duckdb==2.0.1`):
+
+```python
+import duckdb
+
+con = duckdb.connect(config={"allow_unsigned_extensions": "true"})
+con.execute("LOAD '/full/path/to/battadb.duckdb_extension'")
+con.execute("SET current_dialect = 'arabic'")
+print(con.sql("اختر ٤٢ باسم الجواب"))
+```
+
+Put the `SET` on a line of its own: a query on the same line is read before the dialect changes. The setting applies to the
+current connection. `RESET current_dialect;` goes back to plain DuckDB.
+
+## 3. Try it
+
+```sql
+أنشئ جدول بحيرات (رقم عدد_صحيح مفتاح أساسي، اسم نص);
+أدخل في بحيرات القيم (١، 'الكبرى')، (٢، 'الصغرى');
+
+أنشئ جدول بط (رقم عدد_صحيح، اسم نص، وزن عدد_عشري(٥،٢)، ميلاد تاريخ، بحيرة عدد_صحيح);
+أدخل في بط القيم
+  (١، 'بطوط'، ١٫٢، '2024-01-05'، ١)،
+  (٢، 'زيزي'، ١٫٥، '2024-03-01'، ١)،
+  (٣، 'دهب'، فارغ، '2025-07-09'، ٢);
+
+-- count and average per lake
+اختر ب.اسم، عدد(*) باسم العدد، متوسط(ط.وزن) باسم المتوسط
+من بط ط اربط يسار بحيرات ب على ط.بحيرة = ب.رقم
+جمّع حسب ب.اسم
+رتّب حسب العدد تنازلي;
+
+-- CASE
+اختر اسم، في_حالة عندما وزن > ١٫٣ إذن 'ثقيل' وإلا 'خفيف' انتهى باسم فئة من بط;
+
+-- window function
+اختر اسم، رقم_الصف() عبر (قسّم حسب بحيرة رتّب حسب ميلاد) باسم ترتيب من بط;
+
+-- CTE
+مع ثقال كالتالي (اختر * من بط حيث وزن > ١٫٣) اختر عدد(*) من ثقال;
+
+حدّث بط اجعل وزن = ٢ حيث رقم = ٣;
+احذف من بط حيث رقم = ١;
+```
+
+## Vocabulary
+
+| English | Arabic | English | Arabic |
+|---|---|---|---|
+| SELECT … FROM | اختر … من | INSERT INTO … VALUES | أدخل في … القيم |
+| WHERE | حيث | UPDATE … SET | حدّث … اجعل |
+| AND / OR / NOT | و / أو / ليس | DELETE FROM | احذف من |
+| GROUP BY | جمّع حسب | CREATE TABLE | أنشئ جدول |
+| HAVING | بشرط | CREATE VIEW … AS | أنشئ عرض … كالتالي |
+| ORDER BY … ASC / DESC | رتّب حسب … تصاعدي / تنازلي | ALTER TABLE | عدّل جدول |
+| LIMIT / OFFSET | بحد / بعد_تخطي | DROP TABLE | أسقط جدول |
+| AS | باسم | PRIMARY KEY | مفتاح أساسي |
+| DISTINCT | مميز | NULL / TRUE / FALSE | فارغ / صحيح / خطأ |
+| JOIN … ON | اربط … على | INTEGER / BIGINT | عدد_صحيح / عدد_كبير |
+| LEFT / RIGHT / FULL JOIN | اربط يسار / يمين / كامل | DECIMAL / DOUBLE | عدد_عشري / مزدوج |
+| IS NULL / IS NOT NULL | هو فارغ / هو ليس فارغ | TEXT / BOOLEAN | نص / منطقي |
+| IN / LIKE | في / مثل | DATE / TIMESTAMP | تاريخ / طابع_زمني |
+| BETWEEN … AND | بين … و | count / sum / avg | عدد / مجموع / متوسط |
+| CASE WHEN THEN ELSE END | في_حالة عندما إذن وإلا انتهى | min / max | أصغر / أكبر |
+
+The full lists are in [`src/translations`](src/translations): keywords, functions and types.
+
+## Good to know
+
+- **Keyword spelling is forgiving.** Diacritics and tatweel are ignored, and أ/إ/آ/ا, ى/ي and ة/ه are treated as the same.
+  Table and column names are kept exactly as typed.
+- **Digits and punctuation.** `٠-٩` (with `٫` and `٬`) and `،` `؛` `؟` `٪` work outside of quoted text. End statements with
+  `;` in the DuckDB shell, which does not recognise `؛`.
+- **`و` is a separate word:** write `س > ١ و ص < ٢`, not `وص < ٢`.
+- **English still works,** also mixed: `اختر count(*) FROM بط;`.
+- **Word order** follows Arabic for joins (`اربط يسار`), `مفتاح أساسي`, `مفتاح أجنبي` and `الصف الحالي`.
+- **Error messages** point at the right spot, but are in English and name the English keyword (`WHERE` for `حيث`).
+- **Autocomplete** in the DuckDB shell suggests Arabic keywords.
+- **Some words are reserved,** such as `من`, `جدول`, `صحيح` and `كامل`. To use one as a name, put it in double quotes.
+- **Functions without an Arabic name** keep their English one, and so do options and settings (`format`, `threads`).
+  Double quotes, as in `"عدد"(...)`, call a function by its literal name.
+
+## Changing a word
+
+The translations have not been reviewed by a native speaker yet; corrections are welcome.
+
+1. Edit the `.tsv` files in `src/translations`. Separate alternative spellings with `|`.
+2. Run `python3 src/generate_words.py`. It reports missing words and words used twice.
+3. Run `make`.
+
+## Tests
+
+```sh
+make test
+```
+
+A larger suite runs Arabic statements next to their English equivalents and compares the results:
+
+```sh
+pip install duckdb==2.0.1
+python3 test/test_battadb.py build/release/extension/battadb/battadb.duckdb_extension
+```
+
+## How it works
+
+BattaDB is a [dialect](https://github.com/duckdb/duckdb/blob/v2.0.1/src/include/duckdb/parser/peg/dialect_extension.hpp) on
+top of DuckDB's own parser; there is no copy of the parser in this repository.
+
+- `src/arabic_text.cpp` handles spelling, digits and punctuation.
+- `src/arabic_dialect.cpp` replaces every Arabic keyword by the English one while the query is split into words, and adjusts the
+  word order. DuckDB's grammar does the rest. When a word turns out to be a name, such as a column called `اسم`, it gets
+  its original spelling back.
+- `src/arabic_words.cpp` is generated from the translations.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

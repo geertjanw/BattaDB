@@ -1,0 +1,9 @@
+# DuckDB type<TAB>Arabic spelling(s), separated by |  -- the first is the canonical one
+TEXT	نص
+DOUBLE	مزدوج
+DATE	تاريخ
+JSON	جيسون
+UUID	معرّف_فريد
+BLOB	بيانات_ثنائية
+TINYINT	عدد_صغير_جدا
+HUGEINT	عدد_ضخم
