@@ -90,14 +90,14 @@ RESET current_dialect;                      -- back to normal
 
 Don't confuse it with `dialect_compatibility_mode`, a separate setting for behaving like another engine, such as Spark.
 
-The setting is new in DuckDB 2.0:
+The setting is new in DuckDB 2.0, take a look at the references below for details:
 
 - [Configuration reference](https://duckdb.org/docs/2.0/configuration/overview), under the local options: one table row,
   listing it as a `VARCHAR` that defaults to `NULL`.
 - [The pull request that added it](https://github.com/duckdb/duckdb/pull/25508) has the best explanation. For example, a
   dialect can also switch on a matching compatibility mode, which BattaDB doesn't use.
 - [DuckDB's parser page](https://duckdb.org/docs/2.0/sql/peg_parser) gives background on how extensions can add grammar
-  rules, but doesn't cover this setting.
+  rules, though doesn't cover this setting.
 - [The code itself](https://github.com/duckdb/duckdb/blob/v2.0.1/src/include/duckdb/parser/peg/dialect_extension.hpp) is the
   reference for building a dialect, and what BattaDB is based on.
 
