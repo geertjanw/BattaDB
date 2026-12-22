@@ -66,8 +66,40 @@ con.execute("SET current_dialect = 'arabic'")
 print(con.sql("اختر ٤٢ باسم الجواب"))
 ```
 
-Put the `SET` on a line of its own: a query on the same line is read before the dialect changes. The setting applies to the
-current connection. `RESET current_dialect;` goes back to plain DuckDB.
+Put the `SET` on a line of its own: a query on the same line is read before the dialect changes.
+
+### What `SET current_dialect` does
+
+`SET current_dialect` tells DuckDB which language rules to use for reading your queries. With `'arabic'`, DuckDB reads them
+using the rules BattaDB adds: Arabic keywords, digits, punctuation and word order. Everything after that step, such as your
+data, the calculations and the results, stays the same.
+
+How it behaves in DuckDB 2.0.1:
+
+- **Off by default:** it starts as `NULL`, meaning normal DuckDB SQL. You have to set it again each time you connect.
+- **Only your connection:** other connections aren't affected, and `SET GLOBAL` gives an error.
+- **One dialect at a time:** choosing another replaces the current one.
+- **The dialect must be loaded first:** otherwise you get `Dialect "arabic" is not installed`.
+
+```sql
+FROM duckdb_dialects();                     -- which dialects are available
+SET current_dialect = 'arabic';             -- switch on
+SELECT current_setting('current_dialect');  -- which one is active
+RESET current_dialect;                      -- back to normal
+```
+
+Don't confuse it with `dialect_compatibility_mode`, a separate setting for behaving like another engine, such as Spark.
+
+The setting is new in DuckDB 2.0, and there isn't much documentation yet:
+
+- [Configuration reference](https://duckdb.org/docs/2.0/configuration/overview), under the local options: one table row,
+  listing it as a `VARCHAR` that defaults to `NULL`.
+- [The pull request that added it](https://github.com/duckdb/duckdb/pull/25508) has the best explanation. For example, a
+  dialect can also switch on a matching compatibility mode, which BattaDB doesn't use.
+- [DuckDB's parser page](https://duckdb.org/docs/2.0/sql/peg_parser) gives background on how extensions can add grammar
+  rules, but doesn't cover this setting.
+- [The code itself](https://github.com/duckdb/duckdb/blob/v2.0.1/src/include/duckdb/parser/peg/dialect_extension.hpp) is the
+  reference for building a dialect, and what BattaDB is based on.
 
 ## 3. Try it
 
