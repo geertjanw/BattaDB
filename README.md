@@ -2,7 +2,7 @@
 
 Write DuckDB queries in Arabic. *Batta* (بطة) is Arabic for duck.
 
-BattaDB is a DuckDB extension, based on [EendDB](https://github.com/Dtenwolde/eenddb) by Dtenwolde, which does the same in
+BattaDB is a DuckDB extension, based on [EendDB](https://github.com/Dtenwolde/eenddb) by https://github.com/Dtenwolde, which does the same in
 Dutch. It targets DuckDB **v2.0.1**; an extension only loads in the DuckDB version it was built for.
 
 ```sql
