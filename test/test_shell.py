@@ -1,6 +1,6 @@
-"""Types queries into the BattaDB shell and checks which words are coloured. Needs a Unix-like system.
+"""Types queries into the BattaDB shell, and checks the colours and the Arabic semicolon. Needs a Unix-like system.
 
-python test/test_highlighting.py path/to/duckdb
+python test/test_shell.py path/to/duckdb
 """
 
 import fcntl
@@ -105,5 +105,25 @@ for dialect, words in TESTS:
         failures += 1
         print(f"FAIL {' '.join(text for text, _ in words)}\n  expected {expected[:-1]}\n  actual   {actual}")
     os.close(shell.fd)
-print(f"{len(TESTS) - failures} of {len(TESTS)} passed")
+
+# (typed lines, whether the last one ends the statement)
+SEMICOLON_TESTS = [
+    (["اختر ٤٠ + ٢ باسم س؛"], True),
+    (["اختر ٤٠ + ٢ باسم س;"], True),
+    (["اختر ٤٠ + ٢ باسم س؛ -- تعليق"], True),
+    (["اختر ٤٠ + ٢ باسم س", "؛"], True),
+    (["اختر ٤٠ + ٢ باسم س"], False),
+    (["اختر ٤٠ + ٢ باسم \"؛\""], False),
+]
+for lines, ends in SEMICOLON_TESTS:
+    shell = Shell(os.path.abspath(sys.argv[1]))
+    shell.type("SET current_dialect = 'arabic';\r")
+    output = [shell.type(line + "\r") for line in lines]
+    if any("42" in o for o in output[:-1]) or ("42" in output[-1]) != ends:
+        failures += 1
+        print(f"FAIL {lines}")
+    os.close(shell.fd)
+
+total = len(TESTS) + len(SEMICOLON_TESTS)
+print(f"{total - failures} of {total} passed")
 sys.exit(failures > 0)

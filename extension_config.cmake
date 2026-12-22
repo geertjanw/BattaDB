@@ -13,8 +13,8 @@ duckdb_extension_statically_link(battadb)
 duckdb_extension_load(autocomplete)
 duckdb_extension_statically_link(autocomplete)
 
-# Let the shell colour the keywords of the active dialect. DuckDB's own shell only knows the English ones.
-set(BATTADB_PATCH "${CMAKE_CURRENT_LIST_DIR}/patches/shell-highlighting.patch")
+# Let the shell colour the keywords of the active dialect, and end a statement on the Arabic semicolon as well
+set(BATTADB_PATCH "${CMAKE_CURRENT_LIST_DIR}/patches/shell.patch")
 find_package(Git QUIET)
 if(GIT_FOUND)
     execute_process(
@@ -30,7 +30,7 @@ if(GIT_FOUND)
             RESULT_VARIABLE BATTADB_PATCH_FAILED
         )
         if(BATTADB_PATCH_FAILED)
-            message(WARNING "Could not apply ${BATTADB_PATCH}: the shell will not colour Arabic keywords")
+            message(WARNING "Could not apply ${BATTADB_PATCH}: the shell will not support Arabic colours and semicolons")
         endif()
     endif()
 endif()

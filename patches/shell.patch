@@ -54,3 +54,45 @@ index ae76682b..e3238e25 100644
  	vector<SimplifiedToken> result;
  	result.reserve(matcher_tokens.size());
  	for (auto &token : matcher_tokens) {
+diff --git a/tools/shell/shell.cpp b/tools/shell/shell.cpp
+index 80e65459..922648f3 100644
+--- a/tools/shell/shell.cpp
++++ b/tools/shell/shell.cpp
+@@ -2897,11 +2897,22 @@ int ShellState::DoMetaCommand(const string &zLine) {
+ 	return rc;
+ }
+ 
++//! The Arabic semicolon (U+061B) ends a statement as well: it is what an Arabic keyboard has, and unlike ";" it is
++//! displayed at the end of a line that is written from right to left
++static bool IsArabicSemicolon(const char *z) {
++	return z[0] == '\xD8' && z[1] == '\x9B';
++}
++
+ /*
+ ** Return TRUE if a semicolon occurs anywhere in the first N characters
+ ** of string z[].
+ */
+ static bool line_contains_semicolon(const char *z, idx_t N) {
++	for (idx_t i = 0; i + 1 < N; i++) {
++		if (IsArabicSemicolon(z + i)) {
++			return true;
++		}
++	}
+ 	for (idx_t i = 0; i < N; i++) {
+ 		if (z[i] == ';') {
+ 			return true;
+@@ -2979,6 +2990,14 @@ bool ShellState::SQLIsComplete(const char *zSql) {
+ 	for (; *zSql; zSql++) {
+ 		SQLParseState next_state;
+ 		switch (*zSql) {
++		case '\xD8':
++			if (IsArabicSemicolon(zSql)) {
++				zSql++;
++				next_state = SQLParseState::SEMICOLON;
++			} else {
++				next_state = SQLParseState::NORMAL;
++			}
++			break;
+ 		case ';':
+ 			next_state = SQLParseState::SEMICOLON;
+ 			break;

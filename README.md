@@ -255,8 +255,8 @@ The full lists are in [`src/translations`](src/translations): keywords, function
 
 - **Keyword spelling is forgiving.** Diacritics and tatweel are ignored, and أ/إ/آ/ا, ى/ي and ة/ه are treated as the same.
   Table and column names are kept exactly as typed.
-- **Digits and punctuation.** `٠-٩` (with `٫` and `٬`) and `،` `؛` `؟` `٪` work outside of quoted text. End statements with
-  `;` in the DuckDB shell, which does not recognise `؛`.
+- **Digits and punctuation.** `٠-٩` (with `٫` and `٬`) and `،` `؛` `؟` `٪` work outside of quoted text. The BattaDB shell
+  accepts both `؛` and `;` at the end of a statement; a regular DuckDB shell only accepts `;`.
 - **`و` is a separate word:** write `س > ١ و ص < ٢`, not `وص < ٢`.
 - **English still works,** also mixed: `اختر count(*) FROM بط;`.
 - **Word order** follows Arabic for joins (`اربط يسار`), `مفتاح أساسي`, `مفتاح أجنبي` and `الصف الحالي`.
@@ -274,9 +274,9 @@ The full lists are in [`src/translations`](src/translations): keywords, function
 Terminals differ in how well they show right-to-left text. That only affects what you see: the queries and the data are not
 changed by it.
 
-**The semicolon** is the last thing you type, after the final word. It then appears on the left in terminals that lay out the
-line from right to left, and on the right in terminals that treat the line as left-to-right. Both are fine, because DuckDB
-only looks at the order in which you typed.
+**The semicolon:** end a query with the Arabic `؛` in the BattaDB shell. It appears on the left, at the end of the Arabic text,
+and you don't have to switch keyboards for it. The regular `;` works too, but many terminals show it on the right, because
+they treat the line as left-to-right.
 
 **Result tables** (the default `duckbox` mode) are lined up correctly by DuckDB, but a terminal that reorders right-to-left
 text can flip neighbouring Arabic columns, and not in the same way on every row. A value can then appear under the wrong
@@ -314,7 +314,7 @@ A larger suite runs Arabic statements next to their English equivalents and comp
 ```sh
 pip install duckdb==2.0.1
 python3 test/test_battadb.py build/release/extension/battadb/battadb.duckdb_extension
-python3 test/test_highlighting.py build/release/duckdb  # the colours in the shell, not on Windows
+python3 test/test_shell.py build/release/duckdb  # typing in the shell, not on Windows
 ```
 
 ## How it works
@@ -327,8 +327,8 @@ top of DuckDB's own parser; there is no copy of the parser in this repository.
   word order. DuckDB's grammar does the rest. When a word turns out to be a name, such as a column called `اسم`, it gets
   its original spelling back.
 - `src/arabic_words.cpp` is generated from the translations.
-- `patches/shell-highlighting.patch` lets DuckDB's shell colour the words of the active dialect. It is applied to the `duckdb`
-  folder automatically when building.
+- `patches/shell.patch` lets DuckDB's shell colour the words of the active dialect, and end a statement on `؛`. It is applied
+  to the `duckdb` folder automatically when building.
 
 ## License
 
