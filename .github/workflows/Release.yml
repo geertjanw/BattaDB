@@ -1,6 +1,7 @@
 #
 # Builds the two binaries described in the README for every platform, tests them, and publishes them as a GitHub release.
-# Runs when a version tag is pushed (git tag v0.1.0 && git push origin v0.1.0), or by hand to only build and test.
+# Runs when a version tag is created: publish a release with a new tag on the website, and the binaries are added to it when
+# they are ready. Pushing a tag (git tag v0.1.0 && git push origin v0.1.0) works too. Run by hand to only build and test.
 #
 name: Release
 on:
@@ -149,4 +150,10 @@ jobs:
 
           The binaries are not signed. The Arabic vocabulary has not been reviewed by a native speaker yet.
           EOF
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "BattaDB $GITHUB_REF_NAME" --notes-file ../notes.md *.zip SHA256SUMS.txt
+          # publishing a release on the website creates the tag, so the release may be there already
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber *.zip SHA256SUMS.txt
+            gh release edit "$GITHUB_REF_NAME" --title "BattaDB $GITHUB_REF_NAME" --notes-file ../notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "BattaDB $GITHUB_REF_NAME" --notes-file ../notes.md *.zip SHA256SUMS.txt
+          fi
